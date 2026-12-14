@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101215">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <title>Family Budget</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Home: a glass per spending category -->
+  <div id="home" hidden>
+    <header class="top">
+      <button type="button" id="prev" class="icon" aria-label="Previous month">‹</button>
+      <h1 id="month-label">&nbsp;</h1>
+      <button type="button" id="next" class="icon" aria-label="Next month">›</button>
+      <span class="spacer"></span>
+      <button type="button" id="sync" class="icon" aria-label="Refresh">⟳</button>
+      <button type="button" id="gear" class="icon" aria-label="Settings">⚙</button>
+    </header>
+    <div id="banner" class="banner" role="status" hidden></div>
+    <p id="summary-line" class="summary">&nbsp;</p>
+    <main id="grid" class="grid"></main>
+    <p id="empty" class="empty" hidden></p>
+  </div>
+
+  <!-- First run: connect this phone to the sheet -->
+  <main id="setup" class="setup" hidden>
+    <h1>Family Budget</h1>
+    <p class="lead">Connect this phone to your budget sheet. You only do this once.</p>
+    <form id="setup-form" autocomplete="off">
+      <label>Sheet link
+        <input id="setup-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" required>
+      </label>
+      <label>Password
+        <input id="setup-token" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="The long code from setup" required>
+      </label>
+      <fieldset>
+        <legend>Whose phone is this?</legend>
+        <label class="chk"><input type="radio" name="who" value="Samuel" checked> Samuel</label>
+        <label class="chk"><input type="radio" name="who" value="Natalie"> Natalie</label>
+      </fieldset>
+      <p id="setup-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Connect</button>
+    </form>
+    <p class="hint">Got a setup link from your spouse? Just open it on this phone instead.</p>
+  </main>
+
+  <!-- Add a purchase to one glass -->
+  <div id="sheet" class="overlay" hidden>
+    <div class="backdrop" data-close></div>
+    <form id="add-form" class="panel" autocomplete="off">
+      <header>
+        <h2 id="sheet-title"></h2>
+        <button type="button" class="icon" data-close aria-label="Close">×</button>
+      </header>
+      <div id="sheet-glass" class="bubble sheet-bubble"></div>
+      <p id="sheet-left" class="left"></p>
+      <label>Amount
+        <input id="amount" inputmode="decimal" placeholder="0.00" required>
+      </label>
+      <label>What for?
+        <input id="merchant" list="merchants" placeholder="e.g. Aldi, dinner out" maxlength="80" required>
+      </label>
+      <datalist id="merchants"></datalist>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="refund"> This is a refund</label>
+        <label class="date">Date <input type="date" id="date"></label>
+      </div>
+      <p id="form-error" class="error" role="alert"></p>
+      <button type="submit" class="primary">Add</button>
+    </form>
+  </div>
+
+  <!-- Settings -->
+  <div id="settings" class="overlay" hidden>
+    <div class="backdrop" data-close></div>
+    <div class="panel">
+      <header>
+        <h2>Settings</h2>
+        <button type="button" class="icon" data-close aria-label="Close">×</button>
+      </header>
+      <p class="label">This phone belongs to</p>
+      <div class="seg" id="who-seg"></div>
+      <button type="button" id="share-setup">Send setup link to another phone</button>
+      <p class="hint" id="synced-at"></p>
+      <button type="button" id="disconnect" class="danger">Disconnect this phone</button>
+    </div>
+  </div>
+
+  <!-- Heads-up when a glass is nearly full -->
+  <div id="alert" class="overlay center" hidden>
+    <div class="backdrop"></div>
+    <div class="panel alert-panel" role="alertdialog" aria-labelledby="alert-title">
+      <div class="alert-icon" aria-hidden="true">🍷</div>
+      <h2 id="alert-title"></h2>
+      <div id="alert-text" class="alert-text"></div>
+      <button type="button" id="alert-ok" class="primary">Got it</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
