@@ -47,7 +47,8 @@ function createCore() {
   // 0 = nothing to say, 90 = almost full, 100 = full (or over). Used to decide when to
   // pop up a heads-up, so it only fires when a glass moves up a level.
   function levelFor(budget, actual) {
-    if (!(budget > 0)) return 0
+    // Nothing is planned for a $0 category, so any spending in it is already "over".
+    if (!(budget > 0)) return actual > 0 ? 100 : 0
     const ratio = actual / budget
     return ratio >= 1 ? 100 : ratio >= ALERT_AT ? 90 : 0
   }
@@ -210,8 +211,9 @@ function createCore() {
         budget: c.budget,
         actual: c.actual,
         remaining: c.remaining,
-        fill: c.budget > 0 ? Math.min(Math.max(c.actual / c.budget, 0), 1) : 0,
-        over: c.budget > 0 && c.actual > c.budget,
+        fill: c.budget > 0 ? Math.min(Math.max(c.actual / c.budget, 0), 1) : c.actual > 0 ? 1 : 0,
+        over: c.actual > c.budget,
+        unplanned: !(c.budget > 0),
         level: levelFor(c.budget, c.actual),
         hasBudget: c.budget > 0,
       }))

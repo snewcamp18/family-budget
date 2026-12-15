@@ -4,7 +4,7 @@
 
 const FAMILY = ['Samuel', 'Natalie']
 // Used until the sheet has a "Show in App" column. Only categories that exist are shown.
-const DEFAULT_GLASSES = ['Groceries', 'Restaurants', 'Gas', 'Shopping', 'Entertainment (other)', 'Health (other)']
+const DEFAULT_GLASSES = ['Groceries', 'Restaurants', 'Gas', 'Shopping', 'Entertainment (other)', 'Health (other)', 'Unplanned Spending']
 const REFRESH_MS = 5 * 60 * 1000
 // The sheet's "Health (other)" reads better on a glass as just "Health".
 const shortName = (n) => n.replace(/\s*\(other\)$/i, '')
@@ -236,7 +236,7 @@ function setFill(el, fill, level, over) {
 }
 
 function labelFor(g) {
-  if (!g.hasBudget) return { left: money0.format(Math.max(g.actual, 0)) + ' spent', sub: 'no limit set' }
+  if (g.unplanned) return { left: g.actual > 0 ? money0.format(g.actual) + ' over' : '$0', sub: 'nothing planned' }
   if (g.over) return { left: money0.format(g.actual - g.budget) + ' over', sub: 'of ' + money0.format(g.budget) }
   return { left: money0.format(g.remaining) + ' left', sub: 'of ' + money0.format(g.budget) }
 }
@@ -396,8 +396,8 @@ function updateSheet(view = currentView(), { fill: moveGlass = true } = {}) {
   const old = state.editing && state.editing.category === g.name ? state.editing.orig.amount : 0
   const after = g.actual - old + delta
   let html
-  if (!g.hasBudget) {
-    html = `<strong>${money0.format(g.actual)} spent</strong><small>No monthly limit is set for this one in the sheet</small>`
+  if (g.unplanned) {
+    html = `<strong class="${after > 0 ? 'bad' : ''}">${money0.format(Math.max(after, 0))} unplanned</strong><small>Nothing is budgeted for this one. Anything here counts as over.</small>`
   } else if (!delta) {
     html = g.over
       ? `<strong class="bad">${money0.format(g.actual - g.budget)} over</strong><small>of ${money0.format(g.budget)} this month</small>`
@@ -411,8 +411,8 @@ function updateSheet(view = currentView(), { fill: moveGlass = true } = {}) {
   }
   $('#sheet-left').innerHTML = html
   if (!moveGlass) return
-  const fill = g.hasBudget ? Math.min(Math.max(after / g.budget, 0), 1) : 0
-  setFill($('#sheet-glass'), fill, g.hasBudget ? FBCore.levelFor(g.budget, after) : 0, g.hasBudget && after > g.budget)
+  const fill = g.unplanned ? (after > 0 ? 1 : 0) : Math.min(Math.max(after / g.budget, 0), 1)
+  setFill($('#sheet-glass'), fill, FBCore.levelFor(g.budget, after), after > g.budget)
 }
 
 function newId() {
@@ -450,8 +450,8 @@ function submitAdd(e) {
   closeOverlay('#sheet')
   render() // shows the new total straight away, even with no signal, and may raise the near-full pop-up
   const g = currentView()?.glasses.find((x) => x.name === name)
-  if (g && g.hasBudget) {
-    const label = g.over ? `${money0.format(g.actual - g.budget)} over` : `${money0.format(g.remaining)} left`
+  if (g) {
+    const label = labelFor(g).left
     toast(`${money2.format(Math.abs(r.value.amount))} ${r.value.amount < 0 ? 'refunded to' : 'added to'} ${shortName(name)} · ${label}`)
   } else toast('Added')
   flush().then((saved) => {
@@ -582,6 +582,7 @@ function checkAlerts(glasses) {
 
 function alertLine(g) {
   const name = esc(shortName(g.name))
+  if (g.unplanned) return `<p><strong>${name}</strong> has ${money0.format(g.actual)} of spending that nothing was planned for.</p>`
   if (g.over) return `<p><strong>${name}</strong> is ${money0.format(g.actual - g.budget)} over: ${money0.format(g.actual)} spent of ${money0.format(g.budget)}.</p>`
   if (g.level === 100) return `<p><strong>${name}</strong> is full: ${money0.format(g.actual)} spent of ${money0.format(g.budget)}.</p>`
   const pct = Math.round((g.actual / g.budget) * 100)
