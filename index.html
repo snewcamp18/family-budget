@@ -36,11 +36,11 @@
     <h1>Family Budget</h1>
     <p class="lead">Connect this phone to your budget sheet. You only do this once.</p>
     <form id="setup-form" autocomplete="off">
-      <label>Sheet link
-        <input id="setup-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" required>
+      <label>Sheet link, or the setup link you were sent
+        <input id="setup-url" type="url" inputmode="url" placeholder="Paste the setup link here" required>
       </label>
-      <label>Password
-        <input id="setup-token" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="The long code from setup" required>
+      <label>Password <span class="opt">(filled in for you if you pasted a setup link)</span>
+        <input id="setup-token" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="The long code from setup">
       </label>
       <fieldset>
         <legend>Whose phone is this?</legend>
@@ -50,7 +50,7 @@
       <p id="setup-error" class="error" role="alert"></p>
       <button type="submit" class="primary">Connect</button>
     </form>
-    <p class="hint">Got a setup link from your spouse? Just open it on this phone instead.</p>
+    <p class="hint">Got a setup link from your spouse? Copy it from their message and paste it into the first box. The password fills in by itself.</p>
   </main>
 
   <!-- Add a purchase to one glass -->

@@ -672,17 +672,25 @@ function changeMonth(delta) {
 
 // ---------------------------------------------------------------- setup
 
-function parseSetupLink() {
-  const m = /[#&]setup=([^&]+)/.exec(location.hash)
-  if (!m) return
+// A setup link carries the sheet link and password after "#setup=". Returns { u, t } or null.
+function readSetupLink(text) {
+  const m = /[#&]setup=([^&\s]+)/.exec(text)
+  if (!m) return null
   try {
     const { u, t } = JSON.parse(atob(decodeURIComponent(m[1])))
-    if (u && t) {
-      state.cfg = { u, t }
-      store.set('fb.cfg', state.cfg)
-    }
-  } catch {}
-  history.replaceState(null, '', location.pathname + location.search) // keep the password out of the address bar
+    return u && t ? { u, t } : null
+  } catch {
+    return null
+  }
+}
+
+function parseSetupLink() {
+  const found = readSetupLink(location.hash)
+  if (found) {
+    state.cfg = found
+    store.set('fb.cfg', state.cfg)
+  }
+  if (location.hash.includes('setup=')) history.replaceState(null, '', location.pathname + location.search) // keep the password out of the address bar
 }
 
 function showSetup(message = '') {
@@ -697,10 +705,16 @@ function showSetup(message = '') {
 
 async function connect(e) {
   e.preventDefault()
-  const u = $('#setup-url').value.trim()
-  const t = $('#setup-token').value.trim()
+  let u = $('#setup-url').value.trim()
+  let t = $('#setup-token').value.trim()
   const who = new FormData($('#setup-form')).get('who')
   const err = $('#setup-error')
+  const pasted = readSetupLink(u)
+  if (pasted) ({ u, t } = pasted)
+  if (!u || !t) {
+    err.textContent = u.includes('setup=') ? 'That setup link looks cut off. Copy the whole thing and paste it again.' : 'Enter the password too.'
+    return
+  }
   err.textContent = 'Connecting…'
   state.cfg = { u, t }
   try {
@@ -751,6 +765,13 @@ function wire() {
     else if (del) deleteRow(del.dataset.del)
   })
   $('#setup-form').addEventListener('submit', connect)
+  $('#setup-url').addEventListener('input', () => {
+    const pasted = readSetupLink($('#setup-url').value)
+    if (!pasted) return
+    $('#setup-url').value = pasted.u
+    $('#setup-token').value = pasted.t
+    $('#setup-error').textContent = 'Got it. Pick whose phone this is, then tap Connect.'
+  })
   for (const id of ['#amount', '#refund']) $(id).addEventListener('input', () => updateSheet())
   $('#refund').addEventListener('change', () => updateSheet())
   $('#alert-ok').addEventListener('click', () => {

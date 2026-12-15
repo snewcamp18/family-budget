@@ -279,3 +279,5 @@ select { appearance: auto; background: var(--surface); color: var(--text); font:
 .hamt.refund { color: var(--good); }
 .hact { display: flex; gap: 6px; }
 .hact button { min-height: 36px; padding: 4px 10px; font-size: 13px; border-radius: 10px; }
+
+.opt { font-weight: 400; color: var(--muted); }
