@@ -70,12 +70,17 @@
         <input id="merchant" list="merchants" placeholder="e.g. Aldi, dinner out" maxlength="80" required>
       </label>
       <datalist id="merchants"></datalist>
+      <label id="category-wrap" hidden>Category
+        <select id="category"></select>
+      </label>
       <div class="row">
         <label class="chk"><input type="checkbox" id="refund"> This is a refund</label>
         <label class="date">Date <input type="date" id="date"></label>
       </div>
       <p id="form-error" class="error" role="alert"></p>
-      <button type="submit" class="primary">Add</button>
+      <button type="submit" class="primary" id="submit-btn">Add</button>
+      <button type="button" id="cancel-edit" hidden>Cancel</button>
+      <section id="history" class="history" aria-label="Purchases this month"></section>
     </form>
   </div>
 

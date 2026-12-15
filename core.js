@@ -188,6 +188,16 @@ function createCore() {
     return { kept: transactions.filter((t) => !dropped.has(t)), matched }
   }
 
+  // Every purchase in one category for one month, newest first (later rows in the sheet count as
+  // newer when two share a date). `fromApp` marks the ones typed in on a phone: those can be edited.
+  function rowsForCategory(transactions, month, name) {
+    return transactions
+      .map((t, i) => ({ t, i }))
+      .filter(({ t }) => t.date && t.date.slice(0, 7) === month && (t.category || UNCATEGORIZED) === name)
+      .sort((a, b) => (a.t.date < b.t.date ? 1 : a.t.date > b.t.date ? -1 : b.i - a.i))
+      .map(({ t }) => ({ ...t, fromApp: isAppRow(t) }))
+  }
+
   // The glasses on the home screen: the chosen categories, in the order chosen, each with how
   // full it is. Categories that do not exist in the sheet are skipped rather than failing.
   function glasses(summary, names) {
@@ -263,6 +273,7 @@ function createCore() {
     MATCH_DAYS,
     levelFor,
     reconcile,
+    rowsForCategory,
     glasses,
     isAppRow,
     round2,

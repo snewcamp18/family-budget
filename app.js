@@ -44,7 +44,9 @@ const state = {
   status: 'idle', // idle | offline | unauthorized | error
   error: '',
   syncedAt: null,
-  selected: null, // name of the glass whose add-sheet is open
+  glass: null, // the glass whose sheet is open
+  selected: null, // the category the form will file the purchase under (the glass, unless editing)
+  editing: null, // { id, orig, category } while changing a purchase already entered in the app
 }
 
 function localToday() {
@@ -91,7 +93,7 @@ async function flush() {
       if (item.failed) continue
       let r
       try {
-        r = await call({ action: 'add', ...item })
+        r = await call(item.op === 'remove' ? { action: 'remove', id: item.id } : { action: 'add', ...item })
       } catch {
         state.status = 'offline'
         break
@@ -169,7 +171,7 @@ function glassNames(categories) {
 
 function pendingAsTransactions() {
   return state.queue
-    .filter((q) => !q.failed)
+    .filter((q) => !q.failed && q.op !== 'remove')
     .map((q) => ({
       id: 'APP-' + q.clientId,
       date: q.date,
@@ -185,10 +187,11 @@ function currentView() {
   const d = state.data
   if (!d || d.month !== state.month) return null
   const known = new Set(d.transactions.map((t) => t.id))
-  const all = d.transactions.concat(pendingAsTransactions().filter((t) => !known.has(t.id)))
+  const gone = new Set(state.queue.filter((q) => q.op === 'remove').map((q) => q.id)) // deleted here, not yet removed in the sheet
+  const all = d.transactions.filter((t) => !gone.has(t.id)).concat(pendingAsTransactions().filter((t) => !known.has(t.id)))
   const { kept } = FBCore.reconcile(all)
   const summary = FBCore.computeSummary({ categories: d.categories, transactions: kept, month: state.month, today: d.today || localToday() })
-  return { summary, glasses: FBCore.glasses(summary, glassNames(d.categories)) }
+  return { summary, glasses: FBCore.glasses(summary, glassNames(d.categories)), kept }
 }
 
 // ---------------------------------------------------------------- the glass
@@ -290,7 +293,8 @@ function renderBanner() {
     html = `A purchase couldn't be saved: ${esc(failed[0].failed)}<button type="button" data-act="discard">Discard</button>`
     bad = true
   } else if (waiting.length) {
-    html = `${waiting.length} purchase${waiting.length > 1 ? 's' : ''} waiting to save${state.status === 'offline' ? ' (no connection)' : '…'}`
+    const noun = waiting.every((q) => q.op !== 'remove') ? 'purchase' : 'change'
+    html = `${waiting.length} ${noun}${waiting.length > 1 ? 's' : ''} waiting to save${state.status === 'offline' ? ' (no connection)' : '…'}`
   } else if (state.status === 'offline') {
     html = state.data ? 'No connection. Showing the last numbers saved on this phone.' : "Can't reach the sheet yet."
   } else if (state.status === 'error') {
@@ -337,7 +341,10 @@ function render() {
     renderGlasses(view.glasses)
   }
 
-  if (!$('#sheet').hidden && state.selected) updateSheet(view)
+  if (!$('#sheet').hidden && state.selected) {
+    updateSheet(view)
+    renderHistory(view)
+  }
   if (isCurrentMonth()) checkAlerts(view.glasses)
 }
 
@@ -346,12 +353,19 @@ function render() {
 function openSheet(name) {
   const view = currentView()
   if (!view || !view.glasses.some((g) => g.name === name)) return
+  state.glass = name
   state.selected = name
+  state.editing = null
   $('#sheet-title').textContent = shortName(name)
   $('#sheet-glass').innerHTML = glassSVG('sheet')
   $('#add-form').reset()
   $('#date').value = state.data?.today || localToday()
   $('#form-error').textContent = ''
+  $('#category-wrap').hidden = true
+  $('#submit-btn').textContent = 'Add'
+  $('#cancel-edit').hidden = true
+  $('#add-form').scrollTop = 0
+  renderHistory(view)
   const list = store.get('fb.merchants', [])
   $('#merchants').innerHTML = list.map((m) => `<option value="${esc(m)}">`).join('')
   $('#sheet').hidden = false
@@ -373,10 +387,12 @@ function typedAmount() {
 // Shows how much is left now, and what the glass will look like after this purchase.
 function updateSheet(view = currentView(), { fill: moveGlass = true } = {}) {
   if (!view || !state.selected) return
-  const g = view.glasses.find((x) => x.name === state.selected)
+  const g = FBCore.glasses(view.summary, [state.selected])[0]
   if (!g) return
   const delta = typedAmount()
-  const after = g.actual + delta
+  // When editing, the purchase's old amount is replaced by the new one, not added on top of it.
+  const old = state.editing && state.editing.category === g.name ? state.editing.orig.amount : 0
+  const after = g.actual - old + delta
   let html
   if (!g.hasBudget) {
     html = `<strong>${money0.format(g.actual)} spent</strong><small>No monthly limit is set for this one in the sheet</small>`
@@ -413,14 +429,16 @@ function submitAdd(e) {
   const view = currentView()
   if (!view) return
   const allowed = new Set(FBCore.pickableCategories(state.data.categories).map((c) => c.name))
+  const editing = state.editing
   const r = FBCore.validateAdd(
-    { amount: $('#amount').value, merchant: $('#merchant').value, category: state.selected, date: $('#date').value, refund: $('#refund').checked },
+    { amount: $('#amount').value, merchant: $('#merchant').value, category: editing ? $('#category').value : state.selected, date: $('#date').value, refund: $('#refund').checked },
     allowed
   )
   if (!r.ok) {
     $('#form-error').textContent = r.error
     return
   }
+  if (editing) return saveEdit(editing, r.value)
   const item = { clientId: newId(), who: state.who || 'Family', ...r.value }
   state.queue.push(item)
   store.set('fb.queue', state.queue)
@@ -438,6 +456,108 @@ function submitAdd(e) {
     if (saved) refresh()
     else render()
   })
+}
+
+// ---------------------------------------------------------------- see, change and delete purchases
+
+const isWaiting = (id) => state.queue.some((q) => q.op !== 'remove' && 'APP-' + q.clientId === id)
+
+function renderHistory(view) {
+  const box = $('#history')
+  if (!state.glass || !view) {
+    box.innerHTML = ''
+    return
+  }
+  const rows = FBCore.rowsForCategory(view.kept, state.month, state.glass)
+  let html = `<h3>${esc(shortName(state.glass))} this month <span>${rows.length}</span></h3>`
+  if (!rows.length) {
+    box.innerHTML = html + '<p class="hint">Nothing yet this month.</p>'
+    return
+  }
+  html += '<ul>'
+  for (const t of rows) {
+    const day = new Date(t.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    const meta = [day, isWaiting(t.id) ? 'waiting to save' : '', t.fromApp ? '' : 'from bank'].filter(Boolean).join(' · ')
+    html +=
+      `<li class="hrow${state.editing?.id === t.id ? ' editing' : ''}">` +
+      `<div class="hmain"><span class="hmerch">${esc(t.merchant)}</span><span class="hmeta">${esc(meta)}</span></div>` +
+      `<span class="hamt${t.amount < 0 ? ' refund' : ''}">${money2.format(t.amount)}</span>` +
+      (t.fromApp
+        ? `<span class="hact"><button type="button" data-edit="${esc(t.id)}">Edit</button><button type="button" class="danger" data-del="${esc(t.id)}">Delete</button></span>`
+        : '') +
+      '</li>'
+  }
+  box.innerHTML = html + '</ul>'
+}
+
+function startEdit(id) {
+  const view = currentView()
+  const t = view && view.kept.find((x) => x.id === id)
+  if (!t || !FBCore.isAppRow(t)) return
+  const pickable = FBCore.pickableCategories(state.data.categories)
+  const category = pickable.some((c) => c.name === t.category) ? t.category : FBCore.UNCATEGORIZED
+  state.editing = { id, orig: t, category }
+  state.selected = category
+  $('#sheet-title').textContent = 'Edit purchase'
+  $('#amount').value = Math.abs(t.amount)
+  $('#merchant').value = t.merchant
+  $('#refund').checked = t.amount < 0
+  $('#date').value = t.date
+  $('#category').innerHTML = pickable.map((c) => `<option value="${esc(c.name)}"${c.name === category ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
+  $('#category-wrap').hidden = false
+  $('#submit-btn').textContent = 'Save changes'
+  $('#cancel-edit').hidden = false
+  $('#form-error').textContent = ''
+  renderHistory(view)
+  updateSheet(view)
+  $('#add-form').scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function exitEdit() {
+  state.editing = null
+  state.selected = state.glass
+  $('#sheet-title').textContent = shortName(state.glass)
+  $('#add-form').reset()
+  $('#date').value = state.data?.today || localToday()
+  $('#category-wrap').hidden = true
+  $('#submit-btn').textContent = 'Add'
+  $('#cancel-edit').hidden = true
+  $('#form-error').textContent = ''
+  const view = currentView()
+  if (view) {
+    renderHistory(view)
+    updateSheet(view)
+  }
+}
+
+// A change is a delete of the old entry plus a new entry, or, if the old one has not even reached the
+// sheet yet, just a rewrite of what is waiting. Either way it works with no signal.
+function saveEdit(editing, value) {
+  const who = (editing.orig.account || '').replace(/^App - /, '') || state.who || 'Family'
+  const waiting = state.queue.findIndex((q) => q.op !== 'remove' && 'APP-' + q.clientId === editing.id)
+  if (waiting >= 0) state.queue[waiting] = { ...state.queue[waiting], ...value, failed: undefined }
+  else state.queue.push({ op: 'remove', id: editing.id, clientId: newId() }, { clientId: newId(), who, ...value })
+  store.set('fb.queue', state.queue)
+  rememberMerchant(value.merchant)
+  closeOverlay('#sheet')
+  render()
+  toast('Saved')
+  flush().then((saved) => (saved ? refresh() : render()))
+}
+
+function deleteRow(id) {
+  const view = currentView()
+  const t = view && view.kept.find((x) => x.id === id)
+  if (!t || !FBCore.isAppRow(t)) return
+  if (!confirm(`Delete ${t.merchant} (${money2.format(Math.abs(t.amount))})?`)) return
+  if (state.editing?.id === id) exitEdit()
+  const waiting = state.queue.findIndex((q) => q.op !== 'remove' && 'APP-' + q.clientId === id)
+  if (waiting >= 0) state.queue.splice(waiting, 1)
+  else state.queue.push({ op: 'remove', id, clientId: newId() })
+  store.set('fb.queue', state.queue)
+  render()
+  toast('Deleted')
+  flush().then((saved) => (saved ? refresh() : render()))
 }
 
 // ---------------------------------------------------------------- nearly-full pop-up
@@ -500,7 +620,7 @@ function toast(msg) {
 
 function closeOverlay(sel) {
   $(sel).hidden = true
-  if (sel === '#sheet') state.selected = null
+  if (sel === '#sheet') state.selected = state.glass = state.editing = null
 }
 
 function openSettings() {
@@ -616,6 +736,17 @@ function wire() {
   $('#sync').addEventListener('click', refresh)
   $('#gear').addEventListener('click', openSettings)
   $('#add-form').addEventListener('submit', submitAdd)
+  $('#cancel-edit').addEventListener('click', exitEdit)
+  $('#category').addEventListener('change', () => {
+    state.selected = $('#category').value
+    updateSheet()
+  })
+  $('#history').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-edit]')
+    const del = e.target.closest('[data-del]')
+    if (edit) startEdit(edit.dataset.edit)
+    else if (del) deleteRow(del.dataset.del)
+  })
   $('#setup-form').addEventListener('submit', connect)
   for (const id of ['#amount', '#refund']) $(id).addEventListener('input', () => updateSheet())
   $('#refund').addEventListener('change', () => updateSheet())

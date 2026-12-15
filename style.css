@@ -68,7 +68,7 @@ button.danger { color: var(--bad); }
 button:disabled { opacity: 0.55; }
 button.icon { min-width: 44px; padding: 8px; font-size: 22px; line-height: 1; background: transparent; border-color: transparent; }
 
-input {
+input, select {
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
@@ -77,11 +77,11 @@ input {
   background: var(--surface);
   font-size: 17px; /* 16px+ stops iOS zooming into the field */
 }
-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type='checkbox'], input[type='radio'] { width: 20px; min-height: 20px; margin: 0; accent-color: var(--accent); }
 
 label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
-label input { margin-top: 6px; color: var(--text); font-weight: 400; }
+label input, label select { margin-top: 6px; color: var(--text); font-weight: 400; }
 label.chk { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; color: var(--text); }
 label.chk input { margin: 0; }
 
@@ -262,3 +262,20 @@ label.chk input { margin: 0; }
   .liquid { transition: none; }
   .backdrop, .panel, .toast { animation: none; }
 }
+
+/* ---------- This month's purchases, under each glass ---------- */
+select { appearance: auto; background: var(--surface); color: var(--text); font: inherit; }
+.history { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); }
+.history h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.history h3 span { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; }
+.history ul { list-style: none; margin: 0; padding: 0; }
+.hrow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.hrow:last-child { border-bottom: none; }
+.hrow.editing { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+.hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hmerch { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hmeta { font-size: 12px; color: var(--muted); }
+.hamt { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hamt.refund { color: var(--good); }
+.hact { display: flex; gap: 6px; }
+.hact button { min-height: 36px; padding: 4px 10px; font-size: 13px; border-radius: 10px; }
