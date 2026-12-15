@@ -324,10 +324,12 @@ function render() {
     return
   }
 
-  const t = view.summary.totals.expense
+  // Only the glasses count here: fixed bills (mortgage, insurance...) are not choices you make while shopping.
+  const spent = view.glasses.reduce((n, g) => n + Math.max(g.actual, 0), 0)
+  const limit = view.glasses.reduce((n, g) => n + g.budget, 0)
   const day = view.summary.pace
   summaryEl.innerHTML =
-    `<span>Spent <strong class="${t.status === 'over' ? 'bad' : ''}">${money0.format(t.actual)}</strong> of ${money0.format(t.budget)}</span>` +
+    `<span>Everyday spending <strong class="${spent > limit ? 'bad' : ''}">${money0.format(spent)}</strong> of ${money0.format(limit)}</span>` +
     (isCurrentMonth() ? ` <span class="pace">· day ${day.day} of ${day.daysInMonth}</span>` : '')
 
   if (!view.glasses.length) {
